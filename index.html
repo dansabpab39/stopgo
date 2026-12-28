@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>StopGo — Détour & Comparatif Temps</title>
+  <title>StopGo — Précision & Choix d'itinéraire</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -56,7 +56,7 @@
       font-size: 0.72rem; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
       display: flex; flex-wrap: wrap; gap: 8px; max-width: 94vw;
     }
-    .line-swatch { display: inline-block; width: 16px; height: 3px; vertical-align: middle; margin-right: 4px; }
+    .line-swatch { display: inline-block; width: 16px; height: 4px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
     .line-dashed { border-top: 3px dashed var(--driver); height: 0; }
 
     .panel {
@@ -77,13 +77,11 @@
       background: #ea580c; color: white; border: none; border-radius: 10px;
       padding: 0 9px; font-size: 0.76rem; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
-    .btn-map-pick.active {
-      background: #9a3412; outline: 2px solid #fdba74;
-    }
-    label { display: block; font-size: 0.78rem; font-weight: 700; color: #334155; margin-top: 8px; }
+    .btn-map-pick.active { background: #9a3412; outline: 2px solid #fdba74; }
+    label { display: block; font-size: 0.76rem; font-weight: 700; color: #334155; margin-top: 8px; }
     input, select {
-      width: 100%; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 10px;
-      font-size: 0.88rem; margin-top: 3px; background: #f8fafc;
+      width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 10px;
+      font-size: 0.86rem; margin-top: 3px; background: #f8fafc;
     }
     .btn {
       width: 100%; padding: 10px; border: none; border-radius: 12px;
@@ -110,17 +108,12 @@
       background: white; border: 1px solid #cbd5e1; border-radius: 10px;
       padding: 8px 10px; margin: 7px 0; font-size: 0.81rem; color: var(--dark);
     }
-    .time-compare-row {
-      display: flex; justify-content: space-between; padding: 2px 0;
-    }
-    .time-diff {
-      border-top: 1px dashed #cbd5e1; margin-top: 4px; padding-top: 4px;
-      font-weight: 800; color: #b45309;
-    }
+    .time-compare-row { display: flex; justify-content: space-between; padding: 2px 0; }
+    .time-diff { border-top: 1px dashed #cbd5e1; margin-top: 4px; padding-top: 4px; font-weight: 800; color: #b45309; }
 
     .dir-badge {
       display: inline-block; background: #e0e7ff; color: #1e3a8a;
-      font-size: 0.76rem; font-weight: 700; padding: 3px 8px; border-radius: 8px; margin: 4px 0;
+      font-size: 0.74rem; font-weight: 700; padding: 3px 8px; border-radius: 8px; margin: 4px 0;
     }
     .eta-badge {
       display: inline-block; background: var(--driver); color: white;
@@ -135,14 +128,8 @@
       background: #fef3c7; border: 1px solid #fcd34d; padding: 7px 9px; border-radius: 10px;
       font-size: 0.8rem; color: #92400e;
     }
-    .chat-box {
-      margin-top: 10px; background: white; border: 1px solid #cbd5e1;
-      border-radius: 10px; padding: 8px;
-    }
-    .chat-messages {
-      max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
-      margin-bottom: 6px;
-    }
+    .chat-box { margin-top: 10px; background: white; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px; }
+    .chat-messages { max-height: 110px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
     .msg { padding: 5px 9px; border-radius: 10px; font-size: 0.8rem; max-width: 85%; }
     .msg-drv { background: #dbeafe; color: #1e3a8a; align-self: flex-start; }
     .msg-ped { background: #ffedd5; color: #9a3412; align-self: flex-end; }
@@ -163,15 +150,14 @@
     </div>
   </div>
 
-  <!-- ALERTE GLOBALE -->
+  <!-- ALERTES -->
   <div id="toastAlert"></div>
-  <!-- BANDEAU MODE CLIC CARTE -->
   <div id="mapPickBanner">👆 Cliquez sur la carte pour placer votre point de départ</div>
 
   <!-- LÉGENDE -->
   <div class="legend">
-    <span><span class="line-swatch" style="background:var(--driver);"></span>Conducteur (juxtaposé)</span>
-    <span><span class="line-swatch" style="background:var(--pedestrian);"></span>Piéton (juxtaposé)</span>
+    <span><span class="line-swatch" style="background:var(--driver);"></span>Conducteur (bande large)</span>
+    <span><span class="line-swatch" style="background:var(--pedestrian);"></span>Piéton (bande fine)</span>
     <span><span class="line-swatch line-dashed"></span>Guidage</span>
   </div>
 
@@ -219,21 +205,34 @@
         <input type="text" id="drvDest" value="Genève, Suisse" />
       </div>
     </div>
-    <label>Zone de recherche du piéton (détour accepté)</label>
-    <select id="detourSelect" onchange="onDetourChange()">
-      <option value="0.5">Sur mon itinéraire exact (max 0,5 km)</option>
-      <option value="1">Zone de détour : 1 km</option>
-      <option value="2">Zone de détour : 2 km</option>
-      <option value="3" selected>Zone de détour : 3 km</option>
-      <option value="5">Zone de détour : 5 km</option>
-      <option value="10">Zone de détour : 10 km</option>
-    </select>
+    <div class="row-2">
+      <div>
+        <label>Préférence d'itinéraire (type Maps)</label>
+        <select id="routePrefSelect" onchange="onRoutePrefChange()">
+          <option value="fastest" selected>⚡ Le plus rapide (avec autoroutes)</option>
+          <option value="shortest">📏 Le plus court (avec autoroutes)</option>
+          <option value="no_highway_fastest">🛣️ Sans autoroutes (le plus rapide)</option>
+          <option value="no_highway_shortest">🧭 Sans autoroutes (le plus court)</option>
+        </select>
+      </div>
+      <div>
+        <label>Zone de détour acceptée</label>
+        <select id="detourSelect" onchange="onDetourChange()">
+          <option value="0.5">Exact (max 0,5 km)</option>
+          <option value="1">Détour : 1 km</option>
+          <option value="2">Détour : 2 km</option>
+          <option value="3" selected>Détour : 3 km</option>
+          <option value="5">Détour : 5 km</option>
+          <option value="10">Détour : 10 km</option>
+        </select>
+      </div>
+    </div>
     <div class="row-2">
       <button class="btn btn-driver" onclick="calculateDriverRoute()">🚗 Tracer mon trajet</button>
       <button class="btn btn-danger" onclick="cancelTrip('conducteur')">✖ Annuler</button>
     </div>
     <div id="matchStatusDrv" class="match-box match-wait">
-      Renseignez votre véhicule, votre trajet et votre zone de détour.
+      Renseignez votre véhicule, votre trajet et vos préférences d'itinéraire.
     </div>
   </div>
 
@@ -247,12 +246,11 @@
       attribution: '© OpenStreetMap'
     }).addTo(map);
 
-    // États globaux
     let driverRoute = null;
     let pickupRoute = null;
     let pedestrianRoute = null;
-    let pedCustomStart = null;   // Point GPS ou point cliqué sur la carte
-    let pedTempMarker = null;    // Marqueur temporaire lors du choix sur la carte/GPS
+    let pedCustomStart = null;
+    let pedTempMarker = null;
     let isPickingOnMap = false;
     let tripAccepted = false;
     let driverCar = { model: '', color: '' };
@@ -285,22 +283,33 @@
       return "↔️ Trajet transversal (axe Annecy-Genève)";
     }
 
-    function offsetCoords(coords, deltaLat, deltaLng) {
-      return coords.map(c => [c[0] + deltaLat, c[1] + deltaLng]);
-    }
-
     function getMaxDetourKm() {
       return parseFloat(document.getElementById('detourSelect').value);
     }
 
+    function getRoutePref() {
+      return document.getElementById('routePrefSelect').value;
+    }
+
+    function getRoutePrefLabel(pref) {
+      const labels = {
+        fastest: "Plus rapide (autoroutes)",
+        shortest: "Plus court (autoroutes)",
+        no_highway_fastest: "Sans autoroutes (plus rapide)",
+        no_highway_shortest: "Sans autoroutes (plus court)"
+      };
+      return labels[pref] || "";
+    }
+
     function onDetourChange() {
-      if (!tripAccepted && driverRoute && pedestrianRoute) {
-        checkMatch();
-      }
+      if (!tripAccepted && driverRoute && pedestrianRoute) checkMatch();
+    }
+
+    function onRoutePrefChange() {
+      if (driverRoute) calculateDriverRoute();
     }
 
     // === 3 FAÇONS DE CHOISIR LE DÉPART PIÉTON ===
-    // 1. Clic sur la carte
     function toggleMapPickMode() {
       isPickingOnMap = !isPickingOnMap;
       document.getElementById('btnPickMap').classList.toggle('active', isPickingOnMap);
@@ -320,7 +329,6 @@
       toggleMapPickMode();
     });
 
-    // 2. Bouton GPS
     function usePedestrianGPS() {
       if (isPickingOnMap) toggleMapPickMode();
       if (!navigator.geolocation) {
@@ -344,7 +352,6 @@
       }, { timeout: 6000 });
     }
 
-    // 3. Saisie manuelle d'adresse (réinitialise le point custom)
     function clearPedCustomStart() {
       pedCustomStart = null;
       if (pedTempMarker) { map.removeLayer(pedTempMarker); pedTempMarker = null; }
@@ -358,17 +365,31 @@
       return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
     }
 
-    async function fetchOSRMRoute(waypoints) {
+    // Calcul d'itinéraire HAUTE PRÉCISION (OSRM full geometry + alternatives + exclusion autoroutes)
+    async function fetchOSRMRoute(waypoints, pref = 'fastest') {
       const coordStr = waypoints.map(p => `${p.lng},${p.lat}`).join(';');
-      const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+      const avoidHighway = pref.startsWith('no_highway');
+      const wantShortest = pref.endsWith('shortest');
+
+      let url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=true`;
+      if (avoidHighway) url += `&exclude=motorway`;
+
       const res = await fetch(url);
       const data = await res.json();
       if (!data.routes || data.routes.length === 0) throw new Error("Itinéraire introuvable.");
-      const route = data.routes[0];
+
+      // Choix entre le plus rapide (durée min) ou le plus court (distance min)
+      let chosen = data.routes[0];
+      if (wantShortest && data.routes.length > 1) {
+        chosen = data.routes.reduce((best, r) => r.distance < best.distance ? r : best, data.routes[0]);
+      } else if (!wantShortest && data.routes.length > 1) {
+        chosen = data.routes.reduce((best, r) => r.duration < best.duration ? r : best, data.routes[0]);
+      }
+
       return {
-        coords: route.geometry.coordinates.map(c => [c[1], c[0]]),
-        distKm: route.distance / 1000,
-        durationMin: Math.max(1, Math.round(route.duration / 60))
+        coords: chosen.geometry.coordinates.map(c => [c[1], c[0]]),
+        distKm: chosen.distance / 1000,
+        durationMin: Math.max(1, Math.round(chosen.duration / 60))
       };
     }
 
@@ -383,7 +404,7 @@
 
     function findClosestPointOnRoute(point, routeCoords) {
       let minDist = Infinity, bestIndex = -1;
-      for (let i = 0; i < routeCoords.length; i += 3) {
+      for (let i = 0; i < routeCoords.length; i += 2) {
         const d = distanceKm(point.lat, point.lng, routeCoords[i][0], routeCoords[i][1]);
         if (d < minDist) { minDist = d; bestIndex = i; }
       }
@@ -430,7 +451,7 @@
       document.getElementById('matchStatusDrv').innerHTML = alertMsg;
     }
 
-    // === 1. ACTION PIÉTON ===
+    // === 1. ACTION PIÉTON (ligne orange fine, collée EXACTEMENT sur la route) ===
     async function calculatePedestrianRoute() {
       clearGuidage();
       if (isPickingOnMap) toggleMapPickMode();
@@ -442,7 +463,7 @@
         const start = pedCustomStart ? pedCustomStart : await geocodeAddress(document.getElementById('pedOrigin').value);
         const destText = document.getElementById('pedDest').value;
         const end = await geocodeAddress(destText);
-        const route = await fetchOSRMRoute([start, end]);
+        const route = await fetchOSRMRoute([start, end], 'fastest');
 
         if (pedTempMarker) { map.removeLayer(pedTempMarker); pedTempMarker = null; }
         if (pedestrianRoute) {
@@ -451,8 +472,9 @@
           map.removeLayer(pedestrianRoute.endMarker);
         }
 
-        const juxtaCoords = offsetCoords(route.coords, 0, 0.0012);
-        const line = L.polyline(juxtaCoords, { color: '#ea580c', weight: 5, opacity: 0.95 }).addTo(map);
+        // Tracé exact sur la route (zéro décalage artificiel), bande fine au premier plan
+        const line = L.polyline(route.coords, { color: '#ea580c', weight: 4, opacity: 1 }).addTo(map);
+        line.bringToFront();
         const startMarker = L.circleMarker([start.lat, start.lng], { radius: 8, fillColor: '#ea580c', color: 'white', weight: 2, fillOpacity: 1 })
           .addTo(map).bindPopup("<b>Départ Piéton</b>");
         const endMarker = L.circleMarker([end.lat, end.lng], { radius: 8, fillColor: '#9a3412', color: 'white', weight: 2, fillOpacity: 1 })
@@ -468,7 +490,7 @@
       }
     }
 
-    // === 2. ACTION CONDUCTEUR ===
+    // === 2. ACTION CONDUCTEUR (ligne bleue épaisse, collée EXACTEMENT sur la route) ===
     async function calculateDriverRoute() {
       clearGuidage();
       const box = document.getElementById('matchStatusDrv');
@@ -483,11 +505,12 @@
         return;
       }
       driverCar = { model, color };
+      const pref = getRoutePref();
 
       try {
         const start = await geocodeAddress(document.getElementById('drvOrigin').value);
         const end = await geocodeAddress(document.getElementById('drvDest').value);
-        const route = await fetchOSRMRoute([start, end]);
+        const route = await fetchOSRMRoute([start, end], pref);
 
         if (driverRoute) {
           map.removeLayer(driverRoute.line);
@@ -495,15 +518,17 @@
           map.removeLayer(driverRoute.endMarker);
         }
 
-        const juxtaCoords = offsetCoords(route.coords, 0, -0.0012);
-        const line = L.polyline(juxtaCoords, { color: '#2563eb', weight: 5, opacity: 0.9 }).addTo(map);
+        // Tracé exact sur la route (bande large en arrière-plan pour laisser ressortir le piéton par-dessus)
+        const line = L.polyline(route.coords, { color: '#2563eb', weight: 9, opacity: 0.78 }).addTo(map);
+        if (pedestrianRoute && pedestrianRoute.line) pedestrianRoute.line.bringToFront();
+
         const startMarker = L.circleMarker([start.lat, start.lng], { radius: 7, fillColor: '#2563eb', color: 'white', weight: 2, fillOpacity: 1 })
           .addTo(map).bindPopup("<b>Départ Conducteur</b>");
         const endMarker = L.circleMarker([end.lat, end.lng], { radius: 7, fillColor: '#1e3a8a', color: 'white', weight: 2, fillOpacity: 1 })
           .addTo(map).bindPopup("<b>Arrivée Conducteur</b>");
 
         const direction = getDirectionLabel(start, end);
-        driverRoute = { ...route, start, end, line, startMarker, endMarker, direction };
+        driverRoute = { ...route, start, end, line, startMarker, endMarker, direction, pref };
         fitMapToRoutes();
         await checkMatch();
       } catch (err) {
@@ -519,7 +544,7 @@
       return `
         <div class="time-compare">
           <div class="time-compare-row">
-            <span>🕒 Trajet initial conducteur :</span>
+            <span>🕒 Trajet initial (${getRoutePrefLabel(driverRoute.pref)}) :</span>
             <strong>${driverRoute.durationMin} min (${driverRoute.distKm.toFixed(1)} km)</strong>
           </div>
           <div class="time-compare-row">
@@ -547,7 +572,7 @@
         }
         if (driverRoute) {
           boxDrv.className = 'match-box match-wait';
-          boxDrv.innerHTML = `<span class="dir-badge">${driverRoute.direction}</span><br>Trajet initial <b>${driverCar.model} (${driverCar.color})</b> : <b>${driverRoute.durationMin} min</b> (${driverRoute.distKm.toFixed(1)} km).<br>En attente d'un piéton.`;
+          boxDrv.innerHTML = `<span class="dir-badge">${driverRoute.direction}</span><br><b>${getRoutePrefLabel(driverRoute.pref)}</b> — ${driverRoute.durationMin} min (${driverRoute.distKm.toFixed(1)} km).<br>En attente d'un piéton.`;
         }
         return;
       }
@@ -566,7 +591,7 @@
           pedestrianRoute.start,
           pedestrianRoute.end,
           driverRoute.end
-        ]);
+        ], driverRoute.pref);
         if (pickupRoute && pickupRoute.line) map.removeLayer(pickupRoute.line);
         pickupRoute = { ...fullRoute, line: null };
 
