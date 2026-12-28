@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>StopGo — Précision, Itinéraires & Paiement</title>
+  <title>StopGo — Profils, Multi-Passagers & Paiement</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -17,18 +17,43 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body, html { height: 100%; width: 100%; overflow: hidden; background: var(--bg); }
 
+    /* ÉCRAN D'ACCUEIL (PROFIL AU DÉMARRAGE) */
+    #profileOverlay {
+      position: fixed; inset: 0; z-index: 3000;
+      background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .profile-modal {
+      background: white; border-radius: 20px; padding: 22px 20px;
+      width: 100%; max-width: 380px; box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+    }
+    .profile-modal h2 { font-size: 1.25rem; color: var(--dark); margin-bottom: 4px; text-align: center; }
+    .profile-modal p { font-size: 0.83rem; color: #64748b; text-align: center; margin-bottom: 14px; }
+    .gender-row { display: flex; gap: 8px; margin-top: 6px; }
+    .gender-btn {
+      flex: 1; padding: 10px; border: 2px solid #cbd5e1; border-radius: 12px;
+      background: #f8fafc; font-weight: 700; font-size: 0.9rem; cursor: pointer; color: #334155;
+    }
+    .gender-btn.active { border-color: var(--driver); background: #eff6ff; color: var(--driver); }
+
     .header {
       position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
-      background: white; padding: 10px 12px;
+      background: white; padding: 9px 12px;
       box-shadow: 0 2px 10px rgba(0,0,0,0.08);
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
-    .logo { font-weight: 800; font-size: 1.05rem; color: var(--dark); }
+    .logo-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .logo { font-weight: 800; font-size: 1.02rem; color: var(--dark); }
     .logo span { color: var(--driver); }
-    .role-switch { display: flex; background: #e2e8f0; border-radius: 20px; padding: 3px; }
+    .profile-pill {
+      background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 16px;
+      padding: 4px 8px; font-size: 0.72rem; font-weight: 700; color: var(--dark);
+      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 135px;
+    }
+    .role-switch { display: flex; background: #e2e8f0; border-radius: 20px; padding: 3px; flex-shrink: 0; }
     .role-btn {
-      border: none; background: transparent; padding: 6px 12px;
-      border-radius: 16px; font-size: 0.85rem; font-weight: 600; color: #475569; cursor: pointer;
+      border: none; background: transparent; padding: 5px 10px;
+      border-radius: 16px; font-size: 0.8rem; font-weight: 600; color: #475569; cursor: pointer;
     }
     .role-btn.active { background: white; color: var(--driver); box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
 
@@ -51,13 +76,23 @@
     #map.picking-mode { cursor: crosshair; }
 
     .legend {
-      position: fixed; top: 58px; left: 10px; z-index: 999;
-      background: rgba(255,255,255,0.95); padding: 6px 10px; border-radius: 10px;
-      font-size: 0.72rem; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      position: fixed; top: 56px; left: 10px; z-index: 999;
+      background: rgba(255,255,255,0.95); padding: 5px 10px; border-radius: 10px;
+      font-size: 0.7rem; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
       display: flex; flex-wrap: wrap; gap: 8px; max-width: 94vw;
     }
-    .line-swatch { display: inline-block; width: 16px; height: 4px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+    .line-swatch { display: inline-block; width: 14px; height: 4px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
     .line-dashed { border-top: 3px dashed var(--driver); height: 0; }
+
+    /* Marqueurs passagers sur la carte */
+    .pax-pin {
+      background: white; border: 2px solid var(--pedestrian); border-radius: 14px;
+      padding: 2px 7px; font-size: 0.74rem; font-weight: 800; color: var(--dark);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.28); white-space: nowrap; text-align: center;
+    }
+    .pax-pin.selected {
+      background: var(--success); border-color: #14532d; color: white;
+    }
 
     .panel {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 1000;
@@ -92,7 +127,7 @@
     .btn-success { background: var(--success); color: white; }
     .btn-danger { background: var(--danger); color: white; }
     .btn-dark { background: var(--dark); color: white; }
-    .btn-sm { padding: 6px 10px; font-size: 0.8rem; width: auto; margin-top: 0; }
+    .btn-sm { padding: 6px 10px; font-size: 0.78rem; width: auto; margin-top: 0; }
 
     .match-box {
       margin-top: 10px; padding: 12px; border-radius: 12px;
@@ -103,6 +138,18 @@
     .match-no { background: #fee2e2; border: 1px solid #fca5a5; color: #7f1d1d; }
     .match-wait { background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; }
     .price-big { font-size: 1.08rem; font-weight: 800; color: var(--success); }
+
+    .selected-pax-list {
+      display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0;
+    }
+    .pax-chip {
+      background: #dcfce7; border: 1px solid #16a34a; color: #14532d;
+      padding: 4px 8px; border-radius: 12px; font-size: 0.76rem; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .pax-chip button {
+      border: none; background: transparent; color: #dc2626; font-weight: 900; cursor: pointer; font-size: 0.82rem;
+    }
 
     .time-compare {
       background: white; border: 1px solid #cbd5e1; border-radius: 10px;
@@ -121,7 +168,7 @@
     }
     .car-info {
       background: white; border: 1px solid #cbd5e1; border-radius: 8px;
-      padding: 6px 10px; margin-top: 6px; font-weight: 700; color: var(--dark);
+      padding: 6px 10px; margin-top: 6px; font-weight: 700; color: var(--dark); font-size: 0.82rem;
     }
     .delay-bar {
       display: flex; align-items: center; gap: 6px; margin-top: 8px;
@@ -129,7 +176,6 @@
       font-size: 0.8rem; color: #92400e;
     }
 
-    /* Bloc Confirmation Montée / Descente / Paiement */
     .payment-card {
       margin-top: 10px; padding: 10px; border-radius: 10px;
       background: white; border: 1.5px solid #93c5fd; color: var(--dark);
@@ -153,14 +199,42 @@
     .chat-input-row { display: flex; gap: 6px; }
     .chat-input-row input { margin-top: 0; padding: 7px; font-size: 0.82rem; }
     .car-icon { font-size: 1.5rem; text-align: center; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.35)); }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
+  <!-- ÉCRAN DE DÉMARRAGE : PROFIL -->
+  <div id="profileOverlay">
+    <div class="profile-modal">
+      <h2>Bienvenue sur Stop<span style="color:var(--driver);">Go</span></h2>
+      <p>Renseignez votre profil (visible sur la carte par les autres utilisateurs).</p>
+
+      <label>Votre pseudo</label>
+      <input type="text" id="inputPseudo" placeholder="Ex: Daniel, Sophie, Alex..." maxlength="20" />
+
+      <label style="margin-top:12px;">Vous êtes :</label>
+      <div class="gender-row">
+        <button class="gender-btn active" id="gHomme" onclick="selectSetupGender('Homme')">👨 Homme</button>
+        <button class="gender-btn" id="gFemme" onclick="selectSetupGender('Femme')">👩 Femme</button>
+      </div>
+
+      <label style="margin-top:12px;">Je démarre en tant que :</label>
+      <div class="gender-row">
+        <button class="gender-btn active" id="rPieton" onclick="selectSetupRole('pieton')">🚶 Piéton</button>
+        <button class="gender-btn" id="rConducteur" onclick="selectSetupRole('conducteur')">🚗 Conducteur</button>
+      </div>
+
+      <button class="btn btn-driver" style="margin-top:16px;" onclick="saveUserProfile()">Commencer</button>
+    </div>
+  </div>
+
   <!-- EN-TÊTE -->
   <div class="header">
-    <div class="logo">Stop<span>Go</span> <small style="font-weight:400;font-size:0.7rem;color:#64748b;">Live</small></div>
+    <div class="logo-wrap">
+      <div class="logo">Stop<span>Go</span></div>
+      <div class="profile-pill" id="headerProfilePill" onclick="openProfileModal()">👤 Profil</div>
+    </div>
     <div class="role-switch">
       <button class="role-btn active" id="btnPieton" onclick="setRole('pieton')">Piéton</button>
       <button class="role-btn" id="btnConducteur" onclick="setRole('conducteur')">Conducteur</button>
@@ -173,8 +247,9 @@
 
   <!-- LÉGENDE -->
   <div class="legend">
-    <span><span class="line-swatch" style="background:var(--driver);"></span>Conducteur (bande large)</span>
-    <span><span class="line-swatch" style="background:var(--pedestrian);"></span>Piéton (bande fine)</span>
+    <span><span class="line-swatch" style="background:var(--driver);"></span>Conducteur</span>
+    <span><span class="line-swatch" style="background:var(--pedestrian);"></span>Piéton</span>
+    <span><span class="line-swatch" style="background:var(--success);"></span>Passager sélectionné</span>
     <span><span class="line-swatch line-dashed"></span>Guidage</span>
   </div>
 
@@ -192,11 +267,11 @@
     <label>Adresse où je me rends (destination)</label>
     <input type="text" id="pedDest" value="Genève, Suisse" placeholder="Ex: Carouge, Suisse" />
     <div class="row-2">
-      <button class="btn btn-ped" onclick="calculatePedestrianRoute()">📍 Tracer mon trajet</button>
+      <button class="btn btn-ped" onclick="calculatePedestrianRoute()">📍 Publier mon trajet</button>
       <button class="btn btn-danger" onclick="cancelTrip('pieton')">✖ Annuler</button>
     </div>
     <div id="matchStatusPed" class="match-box match-wait">
-      Choisissez votre départ (<b>adresse</b>, bouton <b>🗺️ Carte</b> ou <b>🎯 GPS</b>), puis tracez votre trajet.
+      Publiez votre trajet : votre pseudo et votre genre apparaîtront sur la carte pour les conducteurs.
     </div>
   </div>
 
@@ -224,12 +299,12 @@
     </div>
     <div class="row-2">
       <div>
-        <label>Préférence d'itinéraire (type Maps)</label>
+        <label>Préférence d'itinéraire</label>
         <select id="routePrefSelect" onchange="onRoutePrefChange()">
-          <option value="fastest" selected>⚡ Le plus rapide (avec autoroutes)</option>
-          <option value="shortest">📏 Le plus court (avec autoroutes)</option>
-          <option value="no_highway_fastest">🛣️ Sans autoroutes (le plus rapide)</option>
-          <option value="no_highway_shortest">🧭 Sans autoroutes (le plus court)</option>
+          <option value="fastest" selected>⚡ Le plus rapide (autoroutes)</option>
+          <option value="shortest">📏 Le plus court (autoroutes)</option>
+          <option value="no_highway_fastest">🛣️ Sans autoroutes (plus rapide)</option>
+          <option value="no_highway_shortest">🧭 Sans autoroutes (plus court)</option>
         </select>
       </div>
       <div>
@@ -249,7 +324,7 @@
       <button class="btn btn-danger" onclick="cancelTrip('conducteur')">✖ Annuler</button>
     </div>
     <div id="matchStatusDrv" class="match-box match-wait">
-      Renseignez votre véhicule, votre trajet et vos préférences d'itinéraire.
+      Tracez votre trajet, puis <b>cliquez directement sur les passagers sur la carte</b> pour les sélectionner (un ou plusieurs).
     </div>
   </div>
 
@@ -263,9 +338,89 @@
       attribution: '© OpenStreetMap'
     }).addTo(map);
 
+    // === PROFIL UTILISATEUR ===
+    let setupGender = 'Homme';
+    let setupRole = 'pieton';
+    let userProfile = { pseudo: 'Moi', gender: 'Homme' };
+    let currentRole = 'pieton';
+
+    function genderIcon(g) { return g === 'Femme' ? '👩' : '👨'; }
+
+    function selectSetupGender(g) {
+      setupGender = g;
+      document.getElementById('gHomme').classList.toggle('active', g === 'Homme');
+      document.getElementById('gFemme').classList.toggle('active', g === 'Femme');
+    }
+
+    function selectSetupRole(r) {
+      setupRole = r;
+      document.getElementById('rPieton').classList.toggle('active', r === 'pieton');
+      document.getElementById('rConducteur').classList.toggle('active', r === 'conducteur');
+    }
+
+    function openProfileModal() {
+      document.getElementById('inputPseudo').value = userProfile.pseudo === 'Moi' ? '' : userProfile.pseudo;
+      selectSetupGender(userProfile.gender);
+      selectSetupRole(currentRole);
+      document.getElementById('profileOverlay').classList.remove('hidden');
+    }
+
+    function saveUserProfile() {
+      const pseudo = document.getElementById('inputPseudo').value.trim();
+      if (!pseudo) {
+        alert("Veuillez saisir un pseudo pour continuer.");
+        return;
+      }
+      userProfile = { pseudo, gender: setupGender };
+      document.getElementById('headerProfilePill').textContent = `${genderIcon(userProfile.gender)} ${userProfile.pseudo}`;
+      document.getElementById('profileOverlay').classList.add('hidden');
+      setRole(setupRole);
+
+      // Si l'utilisateur avait déjà publié son trajet piéton, on met à jour son pseudo/genre
+      const myPax = passengers.find(p => p.id === 'me');
+      if (myPax) {
+        myPax.pseudo = userProfile.pseudo;
+        myPax.gender = userProfile.gender;
+        renderPassengerMarkers();
+      }
+    }
+
+    // === DONNÉES PASSAGERS (Multi-passagers sur la carte) ===
+    // Exemples préchargés pour tester immédiatement la sélection au clic sur la carte
+    let passengers = [
+      {
+        id: 'demo_camille',
+        pseudo: 'Camille',
+        gender: 'Femme',
+        start: { lat: 46.0361, lng: 6.1086 },
+        end: { lat: 46.2044, lng: 6.1432 },
+        destText: 'Genève Centre',
+        distKm: 20.5,
+        durationMin: 24,
+        coords: null,
+        line: null,
+        marker: null,
+        endMarker: null
+      },
+      {
+        id: 'demo_lucas',
+        pseudo: 'Lucas',
+        gender: 'Homme',
+        start: { lat: 46.1439, lng: 6.0811 },
+        end: { lat: 46.1835, lng: 6.1391 },
+        destText: 'Carouge, Suisse',
+        distKm: 8.2,
+        durationMin: 12,
+        coords: null,
+        line: null,
+        marker: null,
+        endMarker: null
+      }
+    ];
+
+    let selectedPassengerIds = [];
     let driverRoute = null;
     let pickupRoute = null;
-    let pedestrianRoute = null;
     let pedCustomStart = null;
     let pedTempMarker = null;
     let isPickingOnMap = false;
@@ -273,13 +428,11 @@
     let driverCar = { model: '', color: '' };
     let carMarker = null;
     let simTimer = null;
-    let currentCost = 0;
     let baseEtaMin = 0;
     let delayMinutes = 0;
     let delayBy = '';
     let messages = [];
 
-    // === ÉTATS DE CONFIRMATION MONTÉE / DESCENTE / PAIEMENT ===
     let boardConfirm = { ped: false, drv: false, time: null };
     let dropConfirm  = { ped: false, drv: false, time: null };
     let paymentValidated = false;
@@ -290,109 +443,132 @@
       paymentValidated = false;
     }
 
-    function confirmBoarding(who) {
-      if (who === 'pieton') boardConfirm.ped = true;
-      if (who === 'conducteur') boardConfirm.drv = true;
-
-      if (boardConfirm.ped && boardConfirm.drv && !boardConfirm.time) {
-        boardConfirm.time = nowHHMM();
-        messages.push({
-          sender: 'conducteur',
-          text: `✅ Montée confirmée par les deux à ${boardConfirm.time}. Bonne route !`,
-          time: boardConfirm.time
-        });
-        showToast(`✅ Montée validée à ${boardConfirm.time} — trajet en cours !`, 4000);
-      }
-      renderAcceptedUI();
+    function getSelectedPassengers() {
+      return passengers.filter(p => selectedPassengerIds.includes(p.id));
     }
 
-    function confirmDropoff(who) {
-      if (!(boardConfirm.ped && boardConfirm.drv)) return;
-      if (who === 'pieton') dropConfirm.ped = true;
-      if (who === 'conducteur') dropConfirm.drv = true;
-
-      if (dropConfirm.ped && dropConfirm.drv && !paymentValidated) {
-        dropConfirm.time = nowHHMM();
-        paymentValidated = true;
-        messages.push({
-          sender: 'pieton',
-          text: `💳 Descente confirmée à ${dropConfirm.time}. Paiement de ${currentCost} € validé !`,
-          time: dropConfirm.time
-        });
-        showToast(`💳 Paiement de ${currentCost} € validé ! Merci d'avoir utilisé StopGo.`, 6000);
-      }
-      renderAcceptedUI();
+    function getTotalSelectedCost() {
+      return getSelectedPassengers()
+        .reduce((sum, p) => sum + (p.distKm * RATE_PER_KM), 0)
+        .toFixed(2);
     }
 
-    function buildPaymentFlowHTML(role) {
-      const bothBoarded = boardConfirm.ped && boardConfirm.drv;
-      const myBoardDone = role === 'pieton' ? boardConfirm.ped : boardConfirm.drv;
-      const myDropDone  = role === 'pieton' ? dropConfirm.ped  : dropConfirm.drv;
+    function getTotalSelectedKm() {
+      return getSelectedPassengers()
+        .reduce((sum, p) => sum + p.distKm, 0)
+        .toFixed(1);
+    }
 
-      // ÉTAPE 3 : Paiement validé !
-      if (paymentValidated) {
-        return `
-          <div class="payment-card paid">
-            <div style="font-weight:800;font-size:0.94rem;margin-bottom:4px;">💳 Paiement validé : ${currentCost} €</div>
-            <div>Montée validée à <b>${boardConfirm.time}</b> • Descente validée à <b>${dropConfirm.time}</b></div>
-            <div style="font-size:0.76rem;margin-top:4px;opacity:0.85;">
-              Distance retenue : ${pedestrianRoute.distKm.toFixed(1)} km × 0,30 €/km
-            </div>
+    function togglePassengerSelection(paxId) {
+      if (tripAccepted) {
+        showToast("Annulez d'abord le trajet en cours pour modifier la sélection.");
+        return;
+      }
+      const idx = selectedPassengerIds.indexOf(paxId);
+      if (idx === -1) {
+        selectedPassengerIds.push(paxId);
+        const pax = passengers.find(p => p.id === paxId);
+        showToast(`✅ ${pax.pseudo} (${pax.gender}) ajouté à votre trajet !`, 2500);
+      } else {
+        selectedPassengerIds.splice(idx, 1);
+      }
+      renderPassengerMarkers();
+      refreshDriverSelectionPanel();
+      map.closePopup();
+    }
+
+    function renderPassengerMarkers() {
+      passengers.forEach(p => {
+        if (p.marker) map.removeLayer(p.marker);
+        const isSel = selectedPassengerIds.includes(p.id);
+        const cost = (p.distKm * RATE_PER_KM).toFixed(2);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="pax-pin ${isSel ? 'selected' : ''}">${isSel ? '✓ ' : ''}${genderIcon(p.gender)} ${p.pseudo}</div>`,
+          iconSize: [null, null],
+          iconAnchor: [40, 14]
+        });
+
+        p.marker = L.marker([p.start.lat, p.start.lng], { icon }).addTo(map);
+        p.marker.bindPopup(`
+          <div style="font-size:0.84rem;line-height:1.4;min-width:170px;">
+            <div style="font-weight:800;font-size:0.92rem;">${genderIcon(p.gender)} ${p.pseudo}</div>
+            <div><b>Genre :</b> ${p.gender}</div>
+            <div><b>Destination :</b> ${p.destText}</div>
+            <div><b>Trajet :</b> ${p.distKm.toFixed(1)} km (${cost} €)</div>
+            <button onclick="togglePassengerSelection('${p.id}')"
+              style="width:100%;margin-top:8px;padding:7px;border:none;border-radius:8px;font-weight:700;cursor:pointer;color:white;background:${isSel ? '#dc2626' : '#16a34a'};">
+              ${isSel ? '✖ Retirer ce passager' : '➕ Choisir ce passager'}
+            </button>
           </div>
-        `;
+        `);
+      });
+    }
+
+    // Initialiser les marqueurs de démonstration dès le chargement
+    renderPassengerMarkers();
+
+    async function refreshDriverSelectionPanel() {
+      const boxDrv = document.getElementById('matchStatusDrv');
+      const selected = getSelectedPassengers();
+
+      if (!driverRoute) {
+        boxDrv.className = 'match-box match-wait';
+        boxDrv.innerHTML = selected.length > 0
+          ? `<b>${selected.length} passager(s) sélectionné(s).</b><br>Cliquez sur <b>🚗 Tracer mon trajet</b> pour calculer l'itinéraire complet.`
+          : `Tracez votre trajet, puis <b>cliquez sur les passagers sur la carte</b> pour les sélectionner.`;
+        return;
       }
 
-      // ÉTAPE 1 : Confirmation de la montée
-      if (!bothBoarded) {
-        const btnText = role === 'pieton'
-          ? "✅ Confirmer que je suis monté"
-          : "✅ Confirmer que le piéton est monté";
-        return `
-          <div class="payment-card">
-            <div style="font-weight:800;margin-bottom:4px;">1️⃣ Étape : Montée dans le véhicule</div>
-            <div class="step-row">
-              <span>Piéton :</span>
-              <span class="${boardConfirm.ped ? 'badge-ok' : 'badge-wait'}">${boardConfirm.ped ? '✅ Confirmé' : '⏳ En attente'}</span>
-            </div>
-            <div class="step-row">
-              <span>Conducteur :</span>
-              <span class="${boardConfirm.drv ? 'badge-ok' : 'badge-wait'}">${boardConfirm.drv ? '✅ Confirmé' : '⏳ En attente'}</span>
-            </div>
-            <div style="font-size:0.74rem;color:#475569;margin:4px 0;">
-              Montant pré-autorisé : <b>${currentCost} €</b> (débité uniquement après descente confirmée).
-            </div>
-            ${myBoardDone
-              ? `<div style="text-align:center;font-size:0.78rem;font-weight:700;color:#15803d;padding-top:4px;">Votre confirmation est enregistrée. En attente de l'autre personne.</div>`
-              : `<button class="btn btn-success" style="margin-top:6px;" onclick="confirmBoarding('${role}')">${btnText}</button>`
-            }
-          </div>
+      if (selected.length === 0) {
+        if (pickupRoute && pickupRoute.line) map.removeLayer(pickupRoute.line);
+        pickupRoute = null;
+        boxDrv.className = 'match-box match-wait';
+        boxDrv.innerHTML = `
+          <span class="dir-badge">${driverRoute.direction}</span><br>
+          <b>${getRoutePrefLabel(driverRoute.pref)}</b> — ${driverRoute.durationMin} min (${driverRoute.distKm.toFixed(1)} km).<br>
+          👆 <b>Cliquez sur un ou plusieurs passagers sur la carte</b> (ex: Camille, Lucas...) pour les ajouter.
         `;
+        return;
       }
 
-      // ÉTAPE 2 : Trajet en cours -> Confirmation de la descente
-      const btnDropText = role === 'pieton'
-        ? "🏁 Confirmer ma descente (valider paiement)"
-        : "🏁 Confirmer la descente (valider paiement)";
-      return `
-        <div class="payment-card">
-          <div style="font-weight:800;margin-bottom:4px;color:#1d4ed8;">2️⃣ Trajet en cours (monté à ${boardConfirm.time})</div>
-          <div class="step-row">
-            <span>Descente Piéton :</span>
-            <span class="${dropConfirm.ped ? 'badge-ok' : 'badge-wait'}">${dropConfirm.ped ? '✅ Confirmée' : '⏳ En attente'}</span>
-          </div>
-          <div class="step-row">
-            <span>Descente Conducteur :</span>
-            <span class="${dropConfirm.drv ? 'badge-ok' : 'badge-wait'}">${dropConfirm.drv ? '✅ Confirmée' : '⏳ En attente'}</span>
-          </div>
-          ${myDropDone
-            ? `<div style="text-align:center;font-size:0.78rem;font-weight:700;color:#15803d;padding-top:4px;">Descente enregistrée. En attente de l'autre confirmation pour libérer ${currentCost} €.</div>`
-            : `<button class="btn btn-dark" style="margin-top:6px;" onclick="confirmDropoff('${role}')">${btnDropText}</button>`
-          }
-        </div>
-      `;
+      // Calculer l'itinéraire passant par tous les passagers sélectionnés
+      boxDrv.className = 'match-box match-wait';
+      boxDrv.textContent = `Calcul de l'itinéraire avec ${selected.length} passager(s)...`;
+
+      const waypoints = [driverRoute.start];
+      selected.forEach(p => {
+        waypoints.push(p.start);
+        waypoints.push(p.end);
+      });
+      waypoints.push(driverRoute.end);
+
+      try {
+        const fullRoute = await fetchRoute(waypoints, driverRoute.pref);
+        if (pickupRoute && pickupRoute.line) map.removeLayer(pickupRoute.line);
+        pickupRoute = { ...fullRoute, line: null };
+
+        const chipsHTML = selected.map(p =>
+          `<span class="pax-chip">${genderIcon(p.gender)} ${p.pseudo} <button onclick="togglePassengerSelection('${p.id}')">×</button></span>`
+        ).join('');
+
+        boxDrv.className = 'match-box match-ok';
+        boxDrv.innerHTML = `
+          <span class="dir-badge">${driverRoute.direction}</span><br>
+          ✅ <strong>${selected.length} passager(s) sélectionné(s) :</strong>
+          <div class="selected-pax-list">${chipsHTML}</div>
+          Total frais : <span class="price-big">${getTotalSelectedCost()} €</span> (${getTotalSelectedKm()} km)
+          ${buildTimeCompareHTML()}
+          <button class="btn btn-success" onclick="acceptTrip()">✋ Valider & activer le guidage</button>
+        `;
+      } catch (err) {
+        boxDrv.className = 'match-box match-no';
+        boxDrv.textContent = 'Erreur : ' + err.message;
+      }
     }
 
     function setRole(role) {
+      currentRole = role;
       document.getElementById('btnPieton').classList.toggle('active', role === 'pieton');
       document.getElementById('btnConducteur').classList.toggle('active', role === 'conducteur');
       document.getElementById('panelPieton').classList.toggle('hidden', role !== 'pieton');
@@ -414,10 +590,6 @@
       return "⬅️ Direction Ouest";
     }
 
-    function getMaxDetourKm() {
-      return parseFloat(document.getElementById('detourSelect').value);
-    }
-
     function getRoutePref() {
       return document.getElementById('routePrefSelect').value;
     }
@@ -433,7 +605,7 @@
     }
 
     function onDetourChange() {
-      if (!tripAccepted && driverRoute && pedestrianRoute) checkMatch();
+      if (!tripAccepted && driverRoute) refreshDriverSelectionPanel();
     }
 
     function onRoutePrefChange() {
@@ -590,14 +762,17 @@
 
     function cancelTrip(who) {
       const time = nowHHMM();
-      const labelWho = who === 'pieton' ? 'Le piéton' : 'Le conducteur';
+      const labelWho = who === 'pieton' ? `${userProfile.pseudo} (piéton)` : `${userProfile.pseudo} (conducteur)`;
 
       if (who === 'pieton') {
-        if (pedestrianRoute) {
-          map.removeLayer(pedestrianRoute.line);
-          map.removeLayer(pedestrianRoute.startMarker);
-          map.removeLayer(pedestrianRoute.endMarker);
-          pedestrianRoute = null;
+        const idx = passengers.findIndex(p => p.id === 'me');
+        if (idx !== -1) {
+          const p = passengers[idx];
+          if (p.line) map.removeLayer(p.line);
+          if (p.marker) map.removeLayer(p.marker);
+          if (p.endMarker) map.removeLayer(p.endMarker);
+          passengers.splice(idx, 1);
+          selectedPassengerIds = selectedPassengerIds.filter(id => id !== 'me');
         }
         if (pedTempMarker) { map.removeLayer(pedTempMarker); pedTempMarker = null; }
       } else if (who === 'conducteur' && driverRoute) {
@@ -608,8 +783,9 @@
       }
 
       clearGuidage();
+      renderPassengerMarkers();
 
-      const alertMsg = `⚠️ ${labelWho} a annulé le trajet à ${time}. Son itinéraire a été retiré de la carte.`;
+      const alertMsg = `⚠️ ${labelWho} a annulé le trajet à ${time}.`;
       showToast(alertMsg, 6000);
       document.getElementById('matchStatusPed').className = 'match-box match-no';
       document.getElementById('matchStatusPed').innerHTML = alertMsg;
@@ -617,12 +793,13 @@
       document.getElementById('matchStatusDrv').innerHTML = alertMsg;
     }
 
+    // === PUBLIER LE TRAJET PIÉTON (apparaît avec son pseudo + genre sur la carte) ===
     async function calculatePedestrianRoute() {
       clearGuidage();
       if (isPickingOnMap) toggleMapPickMode();
       const box = document.getElementById('matchStatusPed');
       box.className = 'match-box match-wait';
-      box.textContent = 'Calcul de votre itinéraire...';
+      box.textContent = 'Publication de votre trajet...';
 
       try {
         const start = pedCustomStart ? pedCustomStart : await geocodeAddress(document.getElementById('pedOrigin').value);
@@ -631,29 +808,51 @@
         const route = await fetchRoute([start, end], 'fastest');
 
         if (pedTempMarker) { map.removeLayer(pedTempMarker); pedTempMarker = null; }
-        if (pedestrianRoute) {
-          map.removeLayer(pedestrianRoute.line);
-          map.removeLayer(pedestrianRoute.startMarker);
-          map.removeLayer(pedestrianRoute.endMarker);
+        const oldIdx = passengers.findIndex(p => p.id === 'me');
+        if (oldIdx !== -1) {
+          const old = passengers[oldIdx];
+          if (old.line) map.removeLayer(old.line);
+          if (old.marker) map.removeLayer(old.marker);
+          if (old.endMarker) map.removeLayer(old.endMarker);
+          passengers.splice(oldIdx, 1);
         }
 
         const line = L.polyline(route.coords, { color: '#ea580c', weight: 4, opacity: 1 }).addTo(map);
         line.bringToFront();
-        const startMarker = L.circleMarker([start.lat, start.lng], { radius: 8, fillColor: '#ea580c', color: 'white', weight: 2, fillOpacity: 1 })
-          .addTo(map).bindPopup("<b>Départ Piéton</b>");
-        const endMarker = L.circleMarker([end.lat, end.lng], { radius: 8, fillColor: '#9a3412', color: 'white', weight: 2, fillOpacity: 1 })
-          .addTo(map).bindPopup(`<b>Destination Piéton</b><br>${destText}`);
+        const endMarker = L.circleMarker([end.lat, end.lng], { radius: 7, fillColor: '#9a3412', color: 'white', weight: 2, fillOpacity: 1 })
+          .addTo(map).bindPopup(`<b>Destination de ${userProfile.pseudo}</b><br>${destText}`);
 
-        const direction = getDirectionLabel(start, end);
-        pedestrianRoute = { ...route, start, end, line, startMarker, endMarker, destText, direction };
+        passengers.push({
+          id: 'me',
+          pseudo: userProfile.pseudo,
+          gender: userProfile.gender,
+          start,
+          end,
+          destText,
+          distKm: route.distKm,
+          durationMin: route.durationMin,
+          coords: route.coords,
+          line,
+          marker: null,
+          endMarker
+        });
+
+        renderPassengerMarkers();
+        const est = (route.distKm * RATE_PER_KM).toFixed(2);
+        box.className = 'match-box match-ok';
+        box.innerHTML = `
+          ✅ <b>${genderIcon(userProfile.gender)} ${userProfile.pseudo}</b>, votre demande est visible sur la carte !<br>
+          Trajet : ${route.distKm.toFixed(1)} km (~${route.durationMin} min) — Coût : <span class="price-big">${est} €</span><br>
+          <i>Un conducteur peut maintenant vous sélectionner en cliquant sur votre nom.</i>
+        `;
         fitMapToRoutes();
-        await checkMatch();
       } catch (err) {
         box.className = 'match-box match-no';
         box.textContent = 'Erreur : ' + err.message;
       }
     }
 
+    // === TRACER LE TRAJET CONDUCTEUR ===
     async function calculateDriverRoute() {
       clearGuidage();
       const box = document.getElementById('matchStatusDrv');
@@ -682,17 +881,15 @@
         }
 
         const line = L.polyline(route.coords, { color: '#2563eb', weight: 9, opacity: 0.78 }).addTo(map);
-        if (pedestrianRoute && pedestrianRoute.line) pedestrianRoute.line.bringToFront();
-
         const startMarker = L.circleMarker([start.lat, start.lng], { radius: 7, fillColor: '#2563eb', color: 'white', weight: 2, fillOpacity: 1 })
-          .addTo(map).bindPopup("<b>Départ Conducteur</b>");
+          .addTo(map).bindPopup(`<b>${genderIcon(userProfile.gender)} ${userProfile.pseudo} (Conducteur)</b>`);
         const endMarker = L.circleMarker([end.lat, end.lng], { radius: 7, fillColor: '#1e3a8a', color: 'white', weight: 2, fillOpacity: 1 })
           .addTo(map).bindPopup("<b>Arrivée Conducteur</b>");
 
         const direction = getDirectionLabel(start, end);
         driverRoute = { ...route, start, end, line, startMarker, endMarker, direction, pref };
         fitMapToRoutes();
-        await checkMatch();
+        await refreshDriverSelectionPanel();
       } catch (err) {
         box.className = 'match-box match-no';
         box.textContent = 'Erreur : ' + err.message;
@@ -706,86 +903,104 @@
       return `
         <div class="time-compare">
           <div class="time-compare-row">
-            <span>🕒 Trajet initial (${getRoutePrefLabel(driverRoute.pref)}) :</span>
+            <span>🕒 Trajet initial :</span>
             <strong>${driverRoute.durationMin} min (${driverRoute.distKm.toFixed(1)} km)</strong>
           </div>
           <div class="time-compare-row">
-            <span>🚘 Trajet avec le piéton :</span>
+            <span>🚘 Avec passager(s) :</span>
             <strong>${pickupRoute.durationMin} min (${pickupRoute.distKm.toFixed(1)} km)</strong>
           </div>
           <div class="time-compare-row time-diff">
-            <span>⏱️ Temps supplémentaire :</span>
+            <span>⏱️ Détour ajouté :</span>
             <span>+${extraMin} min (+${extraKm} km)</span>
           </div>
         </div>
       `;
     }
 
-    async function checkMatch() {
-      const boxPed = document.getElementById('matchStatusPed');
-      const boxDrv = document.getElementById('matchStatusDrv');
+    // === CONFIRMATION MONTÉE / DESCENTE / PAIEMENT ===
+    function confirmBoarding(who) {
+      if (who === 'pieton') boardConfirm.ped = true;
+      if (who === 'conducteur') boardConfirm.drv = true;
 
-      if (!driverRoute || !pedestrianRoute) {
-        if (pedestrianRoute) {
-          const est = (pedestrianRoute.distKm * RATE_PER_KM).toFixed(2);
-          boxPed.className = 'match-box match-wait';
-          boxPed.innerHTML = `<span class="dir-badge">${pedestrianRoute.direction}</span><br>Trajet piéton tracé (${pedestrianRoute.distKm.toFixed(1)} km, ~${pedestrianRoute.durationMin} min — env. <b>${est} €</b>).<br>En attente d'un conducteur.`;
-        }
-        if (driverRoute) {
-          boxDrv.className = 'match-box match-wait';
-          boxDrv.innerHTML = `<span class="dir-badge">${driverRoute.direction}</span><br><b>${getRoutePrefLabel(driverRoute.pref)}</b> — ${driverRoute.durationMin} min (${driverRoute.distKm.toFixed(1)} km).<br>En attente d'un piéton.`;
-        }
-        return;
+      if (boardConfirm.ped && boardConfirm.drv && !boardConfirm.time) {
+        boardConfirm.time = nowHHMM();
+        messages.push({
+          sender: 'conducteur',
+          text: `✅ Montée confirmée par tous à ${boardConfirm.time}. Bonne route !`,
+          time: boardConfirm.time
+        });
+        showToast(`✅ Montée validée à ${boardConfirm.time} — trajet en cours !`, 4000);
+      }
+      renderAcceptedUI();
+    }
+
+    function confirmDropoff(who) {
+      if (!(boardConfirm.ped && boardConfirm.drv)) return;
+      if (who === 'pieton') dropConfirm.ped = true;
+      if (who === 'conducteur') dropConfirm.drv = true;
+
+      if (dropConfirm.ped && dropConfirm.drv && !paymentValidated) {
+        dropConfirm.time = nowHHMM();
+        paymentValidated = true;
+        const total = getTotalSelectedCost();
+        messages.push({
+          sender: 'pieton',
+          text: `💳 Descente confirmée à ${dropConfirm.time}. Paiement de ${total} € validé !`,
+          time: dropConfirm.time
+        });
+        showToast(`💳 Paiement de ${total} € validé ! Merci d'avoir utilisé StopGo.`, 6000);
+      }
+      renderAcceptedUI();
+    }
+
+    function buildPaymentFlowHTML(role) {
+      const total = getTotalSelectedCost();
+      const bothBoarded = boardConfirm.ped && boardConfirm.drv;
+      const myBoardDone = role === 'pieton' ? boardConfirm.ped : boardConfirm.drv;
+      const myDropDone  = role === 'pieton' ? dropConfirm.ped  : dropConfirm.drv;
+
+      if (paymentValidated) {
+        return `
+          <div class="payment-card paid">
+            <div style="font-weight:800;font-size:0.94rem;margin-bottom:4px;">💳 Paiement validé : ${total} €</div>
+            <div>Montée : <b>${boardConfirm.time}</b> • Descente : <b>${dropConfirm.time}</b></div>
+            <div style="font-size:0.76rem;margin-top:4px;">Total : ${getTotalSelectedKm()} km × 0,30 €/km</div>
+          </div>
+        `;
       }
 
-      const maxDetour = getMaxDetourKm();
-      const startMatch = findClosestPointOnRoute(pedestrianRoute.start, driverRoute.coords);
-      const endMatch = findClosestPointOnRoute(pedestrianRoute.end, driverRoute.coords);
-      const ok = startMatch.dist <= maxDetour && endMatch.dist <= maxDetour && endMatch.index > startMatch.index;
-      currentCost = (pedestrianRoute.distKm * RATE_PER_KM).toFixed(2);
-
-      if (ok) {
-        boxDrv.className = 'match-box match-wait';
-        boxDrv.textContent = 'Calcul du temps exact avec prise en charge...';
-        const fullRoute = await fetchRoute([
-          driverRoute.start,
-          pedestrianRoute.start,
-          pedestrianRoute.end,
-          driverRoute.end
-        ], driverRoute.pref);
-        if (pickupRoute && pickupRoute.line) map.removeLayer(pickupRoute.line);
-        pickupRoute = { ...fullRoute, line: null };
-
-        boxPed.className = 'match-box match-ok';
-        boxPed.innerHTML = `
-          <span class="dir-badge">${pedestrianRoute.direction}</span><br>
-          ✅ <strong>Rencontre possible !</strong><br>
-          Un conducteur passe à <b>${startMatch.dist.toFixed(1)} km</b> de vous.<br>
-          Coût prévisionnel : <span class="price-big">${currentCost} €</span> (${pedestrianRoute.distKm.toFixed(1)} km)<br>
-          <i>En attente de validation par le conducteur...</i>
+      if (!bothBoarded) {
+        const btnText = role === 'pieton' ? "✅ Confirmer ma montée" : "✅ Confirmer la montée";
+        return `
+          <div class="payment-card">
+            <div style="font-weight:800;margin-bottom:4px;">1️⃣ Montée dans le véhicule</div>
+            <div class="step-row"><span>Passager(s) :</span><span class="${boardConfirm.ped ? 'badge-ok' : 'badge-wait'}">${boardConfirm.ped ? '✅ Confirmé' : '⏳ En attente'}</span></div>
+            <div class="step-row"><span>Conducteur :</span><span class="${boardConfirm.drv ? 'badge-ok' : 'badge-wait'}">${boardConfirm.drv ? '✅ Confirmé' : '⏳ En attente'}</span></div>
+            ${myBoardDone
+              ? `<div style="text-align:center;font-size:0.76rem;font-weight:700;color:#15803d;padding-top:4px;">Confirmation enregistrée.</div>`
+              : `<button class="btn btn-success" style="margin-top:6px;" onclick="confirmBoarding('${role}')">${btnText}</button>`
+            }
+          </div>
         `;
-
-        boxDrv.className = 'match-box match-ok';
-        boxDrv.innerHTML = `
-          <span class="dir-badge">${driverRoute.direction}</span><br>
-          ✅ <strong>Piéton compatible !</strong> (zone ≤ ${maxDetour} km)<br>
-          Frais piéton : <span class="price-big">${currentCost} €</span>
-          ${buildTimeCompareHTML()}
-          <button class="btn btn-success" onclick="acceptTrip()">✋ Accepter le trajet & activer le guidage</button>
-        `;
-      } else {
-        const reason = endMatch.index <= startMatch.index
-          ? "Sens opposé."
-          : `Hors de votre zone choisie (détour nécessaire > ${maxDetour} km).`;
-        boxPed.className = 'match-box match-no';
-        boxPed.innerHTML = `<span class="dir-badge">${pedestrianRoute.direction}</span><br>❌ <strong>Pas de correspondance</strong><br>${reason}`;
-        boxDrv.className = 'match-box match-no';
-        boxDrv.innerHTML = `<span class="dir-badge">${driverRoute.direction}</span><br>❌ <strong>Piéton hors zone</strong><br>${reason}`;
       }
+
+      return `
+        <div class="payment-card">
+          <div style="font-weight:800;margin-bottom:4px;color:#1d4ed8;">2️⃣ Trajet en cours (monté à ${boardConfirm.time})</div>
+          <div class="step-row"><span>Descente passager(s) :</span><span class="${dropConfirm.ped ? 'badge-ok' : 'badge-wait'}">${dropConfirm.ped ? '✅ Confirmée' : '⏳ En attente'}</span></div>
+          <div class="step-row"><span>Descente conducteur :</span><span class="${dropConfirm.drv ? 'badge-ok' : 'badge-wait'}">${dropConfirm.drv ? '✅ Confirmée' : '⏳ En attente'}</span></div>
+          ${myDropDone
+            ? `<div style="text-align:center;font-size:0.76rem;font-weight:700;color:#15803d;padding-top:4px;">En attente de l'autre confirmation pour libérer ${total} €.</div>`
+            : `<button class="btn btn-dark" style="margin-top:6px;" onclick="confirmDropoff('${role}')">🏁 Confirmer la descente (paiement)</button>`
+          }
+        </div>
+      `;
     }
 
     function acceptTrip() {
-      if (!pickupRoute) return;
+      const selected = getSelectedPassengers();
+      if (!pickupRoute || selected.length === 0) return;
 
       if (pickupRoute.line) map.removeLayer(pickupRoute.line);
       pickupRoute.line = L.polyline(pickupRoute.coords, {
@@ -796,7 +1011,7 @@
       delayMinutes = 0;
       delayBy = '';
       resetConfirmations();
-      messages = [{ sender: 'conducteur', text: 'Trajet accepté ! J’arrive.', time: nowHHMM() }];
+      messages = [{ sender: 'conducteur', text: `Trajet validé avec ${selected.map(p => p.pseudo).join(', ')} ! J’arrive.`, time: nowHHMM() }];
 
       const icon = L.divIcon({ className: 'car-icon', html: '🚗', iconSize: [28, 28], iconAnchor: [14, 14] });
       if (carMarker) map.removeLayer(carMarker);
@@ -812,16 +1027,18 @@
     }
 
     function updateEtaFromPos(lat, lng) {
-      const distToPed = distanceKm(lat, lng, pedestrianRoute.start.lat, pedestrianRoute.start.lng);
-      baseEtaMin = distToPed < 0.15 ? 0 : Math.max(1, Math.round((distToPed / 50) * 60));
+      const selected = getSelectedPassengers();
+      if (selected.length === 0) return;
+      const distToFirst = distanceKm(lat, lng, selected[0].start.lat, selected[0].start.lng);
+      baseEtaMin = distToFirst < 0.15 ? 0 : Math.max(1, Math.round((distToFirst / 50) * 60));
     }
 
     function applyDelay(who, selectId) {
       const val = parseInt(document.getElementById(selectId).value, 10);
       delayMinutes = Math.min(MAX_DELAY_MIN, Math.max(0, val));
-      delayBy = who === 'pieton' ? 'le piéton' : 'le conducteur';
+      delayBy = who === 'pieton' ? 'un passager' : userProfile.pseudo;
       if (delayMinutes > 0) {
-        messages.push({ sender: who, text: `⏱️ Petit imprévu : RDV décalé de +${delayMinutes} min.`, time: nowHHMM() });
+        messages.push({ sender: who, text: `⏱️ Retard annoncé : +${delayMinutes} min.`, time: nowHHMM() });
       }
       renderAcceptedUI();
     }
@@ -838,7 +1055,7 @@
     function buildChatHTML(currentSender, inputId) {
       const msgsHtml = messages.map(m =>
         `<div class="msg ${m.sender === 'conducteur' ? 'msg-drv' : 'msg-ped'}">
-          <b>${m.sender === 'conducteur' ? 'Conducteur' : 'Piéton'} :</b> ${m.text}
+          <b>${m.sender === 'conducteur' ? 'Conducteur' : 'Passager'} :</b> ${m.text}
           <span style="font-size:0.68rem;opacity:0.7;"> (${m.time})</span>
         </div>`
       ).join('');
@@ -856,35 +1073,32 @@
     }
 
     function renderAcceptedUI() {
+      const selected = getSelectedPassengers();
       const totalEta = baseEtaMin + delayMinutes;
       const etaText = totalEta === 0
         ? "🚨 Le conducteur est arrivé !"
         : `⏱️ Arrivée estimée : ${totalEta} min` + (delayMinutes > 0 ? ` (dont +${delayMinutes} min par ${delayBy})` : '');
 
-      const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${driverRoute.start.lat},${driverRoute.start.lng}&waypoints=${pedestrianRoute.start.lat},${pedestrianRoute.start.lng}|${pedestrianRoute.end.lat},${pedestrianRoute.end.lng}&destination=${driverRoute.end.lat},${driverRoute.end.lng}&travelmode=driving`;
+      const paxSummary = selected.map(p => `${genderIcon(p.gender)} ${p.pseudo}`).join(', ');
+      const waypointsStr = selected.map(p => `${p.start.lat},${p.start.lng}|${p.end.lat},${p.end.lng}`).join('|');
+      const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${driverRoute.start.lat},${driverRoute.start.lng}&waypoints=${waypointsStr}&destination=${driverRoute.end.lat},${driverRoute.end.lng}&travelmode=driving`;
 
       document.getElementById('matchStatusPed').className = 'match-box match-active';
       document.getElementById('matchStatusPed').innerHTML = `
-        <span class="dir-badge">${pedestrianRoute.direction}</span><br>
         <strong>${paymentValidated ? '🏁 Trajet terminé !' : '🎉 Transport validé !'}</strong><br>
         ${paymentValidated ? '' : `<div class="eta-badge">${etaText}</div>`}
-        <div class="car-info">🚘 ${driverCar.model} — Couleur : ${driverCar.color}</div>
+        <div class="car-info">
+          Conducteur : ${genderIcon(userProfile.gender)} <b>${userProfile.pseudo}</b> (${userProfile.gender})<br>
+          🚘 ${driverCar.model} — ${driverCar.color}
+        </div>
         ${buildPaymentFlowHTML('pieton')}
-        ${paymentValidated ? '' : `
-          <div class="delay-bar">
-            <span>Retard (max 5 min) :</span>
-            <select id="delayPed" style="width:auto;margin:0;padding:4px;" onchange="applyDelay('pieton','delayPed')">
-              ${[0,1,2,3,4,5].map(n => `<option value="${n}" ${delayMinutes===n?'selected':''}>+${n} min</option>`).join('')}
-            </select>
-          </div>
-        `}
         ${buildChatHTML('pieton', 'chatInputPed')}
       `;
 
       document.getElementById('matchStatusDrv').className = 'match-box match-active';
       document.getElementById('matchStatusDrv').innerHTML = `
-        <span class="dir-badge">${driverRoute.direction}</span><br>
-        <strong>${paymentValidated ? '🏁 Trajet terminé !' : '🧭 Guidage actif (trait bleu pointillé)'}</strong><br>
+        <strong>${paymentValidated ? '🏁 Trajet terminé !' : '🧭 Guidage actif'}</strong><br>
+        <div style="font-size:0.8rem;margin:2px 0;"><b>Passager(s) :</b> ${paxSummary}</div>
         ${paymentValidated ? '' : `<div class="eta-badge">${etaText}</div>`}
         ${buildPaymentFlowHTML('conducteur')}
         ${buildTimeCompareHTML()}
@@ -907,14 +1121,15 @@
     }
 
     function simulateCarMovement() {
-      if (simTimer) clearInterval(simTimer);
+      const selected = getSelectedPassengers();
+      if (simTimer || selected.length === 0) return;
       const pts = pickupRoute.coords;
-      const pedIdx = findClosestPointOnRoute(pedestrianRoute.start, pts).index;
+      const pedIdx = findClosestPointOnRoute(selected[0].start, pts).index;
       let i = 0;
       simTimer = setInterval(() => {
         if (i >= pedIdx) {
-          carMarker.setLatLng([pedestrianRoute.start.lat, pedestrianRoute.start.lng]);
-          updateEtaFromPos(pedestrianRoute.start.lat, pedestrianRoute.start.lng);
+          carMarker.setLatLng([selected[0].start.lat, selected[0].start.lng]);
+          updateEtaFromPos(selected[0].start.lat, selected[0].start.lng);
           renderAcceptedUI();
           clearInterval(simTimer);
           simTimer = null;
@@ -931,7 +1146,7 @@
       const layers = [];
       if (driverRoute) layers.push(driverRoute.line);
       if (pickupRoute && pickupRoute.line) layers.push(pickupRoute.line);
-      if (pedestrianRoute) layers.push(pedestrianRoute.line);
+      passengers.forEach(p => { if (p.marker) layers.push(p.marker); });
       if (layers.length > 0) map.fitBounds(L.featureGroup(layers).getBounds(), { padding: [50, 50] });
     }
   </script>
