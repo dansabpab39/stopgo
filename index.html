@@ -278,9 +278,10 @@
     }
 
     function getDirectionLabel(start, end) {
-      if (end.lat > start.lat + 0.02) return "⬆️ Direction Genève";
-      if (end.lat < start.lat - 0.02) return "⬇️ Venant de Genève (vers Annecy / Sud)";
-      return "↔️ Trajet transversal (axe Annecy-Genève)";
+      if (end.lat > start.lat + 0.02) return "⬆️ Direction Nord";
+      if (end.lat < start.lat - 0.02) return "⬇️ Direction Sud";
+      if (end.lng > start.lng + 0.02) return "➡️ Direction Est";
+      return "⬅️ Direction Ouest";
     }
 
     function getMaxDetourKm() {
@@ -365,45 +366,69 @@
       return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
     }
 
-    // Calcul d'itinéraire HAUTE PRÉCISION (compatible avec le serveur OSRM public)
-    async function fetchOSRMRoute(waypoints, pref = 'fastest') {
+    // Décodeur de polyline6 utilisé par Valhalla (précision au décimètre près)
+    function decodePolyline6(str) {
+      let index = 0, lat = 0, lng = 0, coords = [];
+      while (index < str.length) {
+        let shift = 0, result = 0, byte;
+        do {
+          byte = str.charCodeAt(index++) - 63;
+          result |= (byte & 0x1f) << shift;
+          shift += 5;
+        } while (byte >= 0x20);
+        lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+
+        shift = 0; result = 0;
+        do {
+          byte = str.charCodeAt(index++) - 63;
+          result |= (byte & 0x1f) << shift;
+          shift += 5;
+        } while (byte >= 0x20);
+        lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+
+        coords.push([lat / 1e6, lng / 1e6]);
+      }
+      return coords;
+    }
+
+    // === MOTEUR D'ITINÉRAIRE UNIVERSEL VALHALLA (Sans autoroutes, Plus court, Plus rapide partout dans le monde) ===
+    async function fetchRoute(waypoints, pref = 'fastest') {
       const avoidHighway = pref.startsWith('no_highway');
       const wantShortest = pref.endsWith('shortest');
 
-      // Sur l'axe Annecy-Genève, on force le passage par Cruseilles (D1201)
-      // si "Sans autoroutes" est sélectionné, car le serveur OSRM gratuit
-      // ne supporte pas le paramètre exclude=motorway.
-      let finalWaypoints = [...waypoints];
-      if (avoidHighway && waypoints.length === 2) {
-        const s = waypoints[0], e = waypoints[1];
-        const isAnnecyGeneve =
-          Math.abs(s.lng - 6.12) < 0.25 && Math.abs(e.lng - 6.12) < 0.25 &&
-          ((s.lat < 45.98 && e.lat > 46.12) || (e.lat < 45.98 && s.lat > 46.12));
-        if (isAnnecyGeneve) {
-          // Point de passage sur la départementale D1201 (Cruseilles)
-          finalWaypoints = [s, { lat: 46.0361, lng: 6.1086 }, e];
-        }
-      }
+      const body = {
+        locations: waypoints.map(p => ({ lat: p.lat, lon: p.lng })),
+        costing: 'auto',
+        costing_options: {
+          auto: {
+            use_highways: avoidHighway ? 0 : 1,
+            use_tolls: avoidHighway ? 0 : 1,
+            shortest: wantShortest
+          }
+        },
+        units: 'kilometers',
+        language: 'fr-FR'
+      };
 
-      const coordStr = finalWaypoints.map(p => `${p.lng},${p.lat}`).join(';');
-      const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&alternatives=true`;
-
+      const url = `https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(body))}`;
       const res = await fetch(url);
+      if (!res.ok) throw new Error("Impossible de calculer l'itinéraire.");
       const data = await res.json();
-      if (!data.routes || data.routes.length === 0) throw new Error("Itinéraire introuvable.");
-
-      // Choix entre le plus rapide ou le plus court parmi les routes proposées
-      let chosen = data.routes[0];
-      if (wantShortest && data.routes.length > 1) {
-        chosen = data.routes.reduce((best, r) => r.distance < best.distance ? r : best, data.routes[0]);
-      } else if (!wantShortest && data.routes.length > 1) {
-        chosen = data.routes.reduce((best, r) => r.duration < best.duration ? r : best, data.routes[0]);
+      if (!data.trip || !data.trip.legs || data.trip.legs.length === 0) {
+        throw new Error("Itinéraire introuvable.");
       }
+
+      // Assembler tous les segments (legs) en une seule ligne continue ultra-précise
+      let allCoords = [];
+      data.trip.legs.forEach(leg => {
+        const legCoords = decodePolyline6(leg.shape);
+        allCoords = allCoords.concat(legCoords);
+      });
 
       return {
-        coords: chosen.geometry.coordinates.map(c => [c[1], c[0]]),
-        distKm: chosen.distance / 1000,
-        durationMin: Math.max(1, Math.round(chosen.duration / 60))
+        coords: allCoords,
+        distKm: data.trip.summary.length,
+        durationMin: Math.max(1, Math.round(data.trip.summary.time / 60))
       };
     }
 
@@ -418,7 +443,8 @@
 
     function findClosestPointOnRoute(point, routeCoords) {
       let minDist = Infinity, bestIndex = -1;
-      for (let i = 0; i < routeCoords.length; i += 2) {
+      const step = Math.max(1, Math.floor(routeCoords.length / 400));
+      for (let i = 0; i < routeCoords.length; i += step) {
         const d = distanceKm(point.lat, point.lng, routeCoords[i][0], routeCoords[i][1]);
         if (d < minDist) { minDist = d; bestIndex = i; }
       }
@@ -465,7 +491,7 @@
       document.getElementById('matchStatusDrv').innerHTML = alertMsg;
     }
 
-    // === 1. ACTION PIÉTON (ligne orange fine, collée EXACTEMENT sur la route) ===
+    // === 1. ACTION PIÉTON ===
     async function calculatePedestrianRoute() {
       clearGuidage();
       if (isPickingOnMap) toggleMapPickMode();
@@ -477,7 +503,7 @@
         const start = pedCustomStart ? pedCustomStart : await geocodeAddress(document.getElementById('pedOrigin').value);
         const destText = document.getElementById('pedDest').value;
         const end = await geocodeAddress(destText);
-        const route = await fetchOSRMRoute([start, end], 'fastest');
+        const route = await fetchRoute([start, end], 'fastest');
 
         if (pedTempMarker) { map.removeLayer(pedTempMarker); pedTempMarker = null; }
         if (pedestrianRoute) {
@@ -486,7 +512,6 @@
           map.removeLayer(pedestrianRoute.endMarker);
         }
 
-        // Tracé exact sur la route (zéro décalage artificiel), bande fine au premier plan
         const line = L.polyline(route.coords, { color: '#ea580c', weight: 4, opacity: 1 }).addTo(map);
         line.bringToFront();
         const startMarker = L.circleMarker([start.lat, start.lng], { radius: 8, fillColor: '#ea580c', color: 'white', weight: 2, fillOpacity: 1 })
@@ -504,7 +529,7 @@
       }
     }
 
-    // === 2. ACTION CONDUCTEUR (ligne bleue épaisse, collée EXACTEMENT sur la route) ===
+    // === 2. ACTION CONDUCTEUR ===
     async function calculateDriverRoute() {
       clearGuidage();
       const box = document.getElementById('matchStatusDrv');
@@ -524,7 +549,7 @@
       try {
         const start = await geocodeAddress(document.getElementById('drvOrigin').value);
         const end = await geocodeAddress(document.getElementById('drvDest').value);
-        const route = await fetchOSRMRoute([start, end], pref);
+        const route = await fetchRoute([start, end], pref);
 
         if (driverRoute) {
           map.removeLayer(driverRoute.line);
@@ -532,7 +557,6 @@
           map.removeLayer(driverRoute.endMarker);
         }
 
-        // Tracé exact sur la route (bande large en arrière-plan pour laisser ressortir le piéton par-dessus)
         const line = L.polyline(route.coords, { color: '#2563eb', weight: 9, opacity: 0.78 }).addTo(map);
         if (pedestrianRoute && pedestrianRoute.line) pedestrianRoute.line.bringToFront();
 
@@ -600,7 +624,7 @@
       if (ok) {
         boxDrv.className = 'match-box match-wait';
         boxDrv.textContent = 'Calcul du temps exact avec prise en charge...';
-        const fullRoute = await fetchOSRMRoute([
+        const fullRoute = await fetchRoute([
           driverRoute.start,
           pedestrianRoute.start,
           pedestrianRoute.end,
